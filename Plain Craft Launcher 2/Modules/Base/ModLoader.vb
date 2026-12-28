@@ -398,6 +398,15 @@ Public Module ModLoader
             End SyncLock
             TriggerThreadInterrupt()
         End Sub
+        ''' <summary>
+        ''' 取消加载器，但不中断正在执行的工作线程。线程会在当前操作返回后自行结束并丢弃输出。
+        ''' </summary>
+        Public Sub CancelWithoutInterrupt()
+            SyncLock LockState
+                If State <> LoadState.Loading Then Return
+                State = LoadState.Canceled
+            End SyncLock
+        End Sub
         Private Sub TriggerThreadInterrupt()
             If LastRunningThread Is Nothing Then Return
             If LastRunningThread.IsAlive Then

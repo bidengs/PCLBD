@@ -1017,70 +1017,19 @@ Public Module ModDownload
     ''' </summary>
     Public DlLiteLoaderListLoader As New LoaderTask(Of Integer, DlLiteLoaderListResult)("DlLiteLoaderList Main", AddressOf DlLiteLoaderListMain)
     Private Sub DlLiteLoaderListMain(Loader As LoaderTask(Of Integer, DlLiteLoaderListResult))
-        Select Case Settings.Get(Of Integer)("ToolDownloadVersion")
-            Case 0
-                DlSourceLoader(Loader, New List(Of KeyValuePair(Of LoaderTask(Of Integer, DlLiteLoaderListResult), Integer)) From {
-                    New KeyValuePair(Of LoaderTask(Of Integer, DlLiteLoaderListResult), Integer)(DlLiteLoaderListBmclapiLoader, 30),
-                    New KeyValuePair(Of LoaderTask(Of Integer, DlLiteLoaderListResult), Integer)(DlLiteLoaderListOfficialLoader, 30 + 60)
-                }, Loader.IsForceRestarting)
-            Case 1
-                DlSourceLoader(Loader, New List(Of KeyValuePair(Of LoaderTask(Of Integer, DlLiteLoaderListResult), Integer)) From {
-                    New KeyValuePair(Of LoaderTask(Of Integer, DlLiteLoaderListResult), Integer)(DlLiteLoaderListOfficialLoader, 5),
-                    New KeyValuePair(Of LoaderTask(Of Integer, DlLiteLoaderListResult), Integer)(DlLiteLoaderListBmclapiLoader, 5 + 30)
-                }, Loader.IsForceRestarting)
-            Case Else
-                DlSourceLoader(Loader, New List(Of KeyValuePair(Of LoaderTask(Of Integer, DlLiteLoaderListResult), Integer)) From {
-                    New KeyValuePair(Of LoaderTask(Of Integer, DlLiteLoaderListResult), Integer)(DlLiteLoaderListOfficialLoader, 60),
-                    New KeyValuePair(Of LoaderTask(Of Integer, DlLiteLoaderListResult), Integer)(DlLiteLoaderListBmclapiLoader, 60 + 60)
-                }, Loader.IsForceRestarting)
-        End Select
-    End Sub
-
-    ''' <summary>
-    ''' LiteLoader 版本列表，官方源。
-    ''' </summary>
-    Public DlLiteLoaderListOfficialLoader As New LoaderTask(Of Integer, DlLiteLoaderListResult)("DlLiteLoaderList Official", AddressOf DlLiteLoaderListOfficialMain)
-    Private Sub DlLiteLoaderListOfficialMain(Loader As LoaderTask(Of Integer, DlLiteLoaderListResult))
-        Dim Result As JObject = NetRequestByClientRetry("https://dl.liteloader.com/versions/versions.json", RequireJson:=True).DeserializeJson()
+        'LiteLoader 官方源已长期不可用（500），仅使用 BMCLAPI
+        Dim Result As JArray = NetRequestByClientRetry("https://bmclapi2.bangbang93.com/liteloader/list", RequireJson:=True).DeserializeJson()
         Try
-            Dim Json As JObject = Result("versions")
             Dim Versions As New List(Of DlLiteLoaderListEntry)
-            For Each Pair As KeyValuePair(Of String, JToken) In Json
-                If Pair.Key.StartsWithF("1.6") OrElse Pair.Key.StartsWithF("1.5") Then Continue For
-                Dim RealEntry As JToken = If(Pair.Value("artefacts"), Pair.Value("snapshots"))("com.mumfrey:liteloader")("latest")
+            For Each Item As JToken In Result
+                Dim Inherit As String = Item("mcversion").ToString
+                If Inherit.StartsWithF("1.6") OrElse Inherit.StartsWithF("1.5") Then Continue For
+                Dim RealEntry As JToken = Item("build")
                 Versions.Add(New DlLiteLoaderListEntry With {
-                             .Inherit = Pair.Key,
-                             .IsLegacy = Pair.Key.Split(".")(1) < 8,
+                             .Inherit = Inherit,
+                             .IsLegacy = Inherit.Split(".")(1) < 8,
                              .IsPreview = RealEntry("stream").ToString.Lower = "snapshot",
-                             .FileName = "liteloader-installer-" & Pair.Key & If(Pair.Key = "1.8" OrElse Pair.Key = "1.9", ".0", "") & "-00-SNAPSHOT.jar",
-                             .MD5 = RealEntry("md5"),
-                             .ReleaseTime = GetLocalTime(GetDate(RealEntry("timestamp"))).ToString("yyyy'/'MM'/'dd HH':'mm"),
-                             .JsonToken = RealEntry
-                         })
-            Next
-            Loader.Output = New DlLiteLoaderListResult With {.IsOfficial = True, .SourceName = "LiteLoader 官方源", .Value = Versions}
-        Catch ex As Exception
-            Throw New Exception("LiteLoader 官方源版本列表解析失败（" & Result.ToString & "）", ex)
-        End Try
-    End Sub
-
-    ''' <summary>
-    ''' LiteLoader 版本列表，BMCLAPI。
-    ''' </summary>
-    Public DlLiteLoaderListBmclapiLoader As New LoaderTask(Of Integer, DlLiteLoaderListResult)("DlLiteLoaderList Bmclapi", AddressOf DlLiteLoaderListBmclapiMain)
-    Private Sub DlLiteLoaderListBmclapiMain(Loader As LoaderTask(Of Integer, DlLiteLoaderListResult))
-        Dim Result As JObject = NetRequestByClientRetry("https://bmclapi2.bangbang93.com/maven/com/mumfrey/liteloader/versions.json", RequireJson:=True).DeserializeJson()
-        Try
-            Dim Json As JObject = Result("versions")
-            Dim Versions As New List(Of DlLiteLoaderListEntry)
-            For Each Pair As KeyValuePair(Of String, JToken) In Json
-                If Pair.Key.StartsWithF("1.6") OrElse Pair.Key.StartsWithF("1.5") Then Continue For
-                Dim RealEntry As JToken = If(Pair.Value("artefacts"), Pair.Value("snapshots"))("com.mumfrey:liteloader")("latest")
-                Versions.Add(New DlLiteLoaderListEntry With {
-                             .Inherit = Pair.Key,
-                             .IsLegacy = Pair.Key.Split(".")(1) < 8,
-                             .IsPreview = RealEntry("stream").ToString.Lower = "snapshot",
-                             .FileName = "liteloader-installer-" & Pair.Key & If(Pair.Key = "1.8" OrElse Pair.Key = "1.9", ".0", "") & "-00-SNAPSHOT.jar",
+                             .FileName = "liteloader-installer-" & Inherit & If(Inherit = "1.8" OrElse Inherit = "1.9", ".0", "") & "-00-SNAPSHOT.jar",
                              .MD5 = RealEntry("md5"),
                              .ReleaseTime = GetLocalTime(GetDate(RealEntry("timestamp"))).ToString("yyyy'/'MM'/'dd HH':'mm"),
                              .JsonToken = RealEntry
@@ -1272,6 +1221,13 @@ Public Module ModDownload
     ''' 下载 Libraries 文件。
     ''' </summary>
     Public Function DlSourceLibraryGet(Original As String) As IEnumerable(Of String)
+        If Original.Contains("dl.liteloader.com") Then
+            Return {
+                Original.
+                    Replace("http://dl.liteloader.com/versions/", "https://bmclapi2.bangbang93.com/maven/").
+                    Replace("https://dl.liteloader.com/versions/", "https://bmclapi2.bangbang93.com/maven/")
+            }
+        End If
         If {"minecraftforge", "fabricmc", "neoforged"}.Any(Function(k) Original.Contains(k)) Then '不添加原版源
             Return {
                 Original.
@@ -1392,7 +1348,8 @@ Public Module ModDownload
     End Sub
     Private Sub DlSourceLoaderCancel(Of InputType, OutputType)(LoaderList As List(Of KeyValuePair(Of LoaderTask(Of InputType, OutputType), Integer)))
         For Each Loader In LoaderList
-            If Loader.Key.State = LoadState.Loading Then Loader.Key.Cancel()
+            ' 不中断工作线程，避免正在阻塞等待网络请求的线程抛出 ThreadInterruptedException
+            If Loader.Key.State = LoadState.Loading Then Loader.Key.CancelWithoutInterrupt()
         Next
     End Sub
 
